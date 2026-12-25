@@ -108,6 +108,8 @@ export function ScrollMorphCanvas() {
 
     let width = 0;
     let height = 0;
+    let allocatedWidth = 0;
+    let allocatedHeight = 0;
     let dpr = 1;
     let isMobileMode = false;
     let maxScroll = 1;
@@ -166,6 +168,11 @@ export function ScrollMorphCanvas() {
       }
     };
 
+    const computeTargetDetach = (heroBottom: number) =>
+      isMobileMode
+        ? smoothstep((10 - heroBottom) / 340)
+        : smoothstep((110 - heroBottom) / 350);
+
     const renderFrame = (timeMs: number) => {
       const scrollY = isMobileMode
         ? window.scrollY
@@ -173,20 +180,28 @@ export function ScrollMorphCanvas() {
           ? window.__lenis.scroll
           : window.scrollY;
 
-      const heroBottom = hasHero && !isMobileMode ? heroBottomDoc - scrollY : -200;
+      const heroBottom = hasHero ? heroBottomDoc - scrollY : -200;
 
       const rawScroll = Math.max(0, Math.min(1, scrollY / maxScroll));
-      smoothScroll += (rawScroll - smoothScroll) * (prefersReduced ? 1 : 0.08);
+      if (prefersReduced || isMobileMode) {
+        smoothScroll = rawScroll;
+      } else {
+        smoothScroll += (rawScroll - smoothScroll) * 0.08;
+      }
 
-      // On mobile (< 768px), the Hero bottom seam is sealed by an in-flow compositor-locked
-      // SVG inside HeroSection (zero scroll lag), so the background canvas stays locked in its
-      // calm vertical reading-column state behind the content sections below Hero.
-      if (!hasHero || isMobileMode) {
+      // Single unified smooth transition between Hero seam and vertical reading column.
+      // On mobile (< 768px), detach begins only once the hero photo edge reaches the very top
+      // (since the mobile header auto-hides on scroll down) and tracks scroll 1:1 with zero lag.
+      if (!hasHero) {
         smoothDetach = 1;
       } else {
-        const targetDetach = smoothstep((110 - heroBottom) / 350);
-        const detachLerp = prefersReduced ? 1 : targetDetach < smoothDetach ? 0.14 : 0.085;
-        smoothDetach += (targetDetach - smoothDetach) * detachLerp;
+        const targetDetach = computeTargetDetach(heroBottom);
+        if (prefersReduced || isMobileMode) {
+          smoothDetach = targetDetach;
+        } else {
+          const detachLerp = targetDetach < smoothDetach ? 0.14 : 0.085;
+          smoothDetach += (targetDetach - smoothDetach) * detachLerp;
+        }
       }
 
       const t = prefersReduced ? 0 : timeMs * 0.00042;
@@ -194,7 +209,7 @@ export function ScrollMorphCanvas() {
       const detach = smoothDetach;
       const detachEase = detach * detach;
 
-      ctx.clearRect(0, 0, width, height);
+      ctx.clearRect(0, 0, allocatedWidth, allocatedHeight);
 
       const isMobile = width < 640;
       const segments = isMobileMode ? 64 : 96;
@@ -226,8 +241,14 @@ export function ScrollMorphCanvas() {
       for (let i = 0; i < STRANDS.length; i += 1) {
         const s = STRANDS[i];
         const bodyAlpha = isMobile ? s.bodyAlpha * 0.45 : s.bodyAlpha;
-        const alpha = lerp(s.seamAlpha, bodyAlpha, detach);
+        const seamAlpha = isMobileMode && s.role === "canvas" ? 1 : s.seamAlpha;
+        const alpha = lerp(seamAlpha, bodyAlpha, detach);
         if (alpha <= 0.015) continue;
+
+        const strandThickness =
+          isMobileMode && s.role === "canvas" ? 128 : s.thickness;
+        const strandOffset =
+          isMobileMode && s.role === "canvas" ? 20 : s.bundleOffset;
 
         ctx.beginPath();
 
@@ -250,7 +271,7 @@ export function ScrollMorphCanvas() {
             Math.sin(u * Math.PI * waveFreq * 2 - travelPhase - s.phaseLag) * waveAmp +
             Math.cos(u * Math.PI * waveFreq * 3.2 - t * 0.7 - s.phaseLag) * (waveAmp * 0.25);
 
-          const perp = s.bundleOffset * scaleW + wave;
+          const perp = strandOffset * scaleW + wave;
 
           const x = bx + normX * perp;
           const y = by + normY * perp;
@@ -262,7 +283,7 @@ export function ScrollMorphCanvas() {
           }
         }
 
-        ctx.lineWidth = s.thickness * scaleW;
+        ctx.lineWidth = strandThickness * scaleW;
         ctx.lineCap = "butt";
         ctx.lineJoin = "round";
         ctx.strokeStyle = colorForRole(s.role, alpha);
@@ -273,18 +294,41 @@ export function ScrollMorphCanvas() {
     let initialized = false;
 
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      isMobileMode = width < 768;
-      dpr = Math.min(window.devicePixelRatio || 1, isMobileMode ? 2 : 3);
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      readThemeColors();
+      const nextWidth = window.innerWidth;
+      const nextHeight = window.innerHeight;
+      const nextMobile = nextWidth < 768;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, nextMobile ? 2 : 3);
+      // On mobile, pre-allocate full screen height so address-bar collapse/expand
+      // during scroll never reallocates or flashes the canvas bitmap mid-scroll.
+      const targetAllocHeight = nextMobile
+        ? Math.max(nextHeight, window.screen.height || nextHeight)
+        : nextHeight;
+
+      const needsRealloc =
+        !initialized ||
+        nextWidth !== allocatedWidth ||
+        nextDpr !== dpr ||
+        (!nextMobile && nextHeight !== allocatedHeight) ||
+        (nextMobile && targetAllocHeight > allocatedHeight);
+
+      width = nextWidth;
+      height = nextHeight;
+      isMobileMode = nextMobile;
+      dpr = nextDpr;
+
+      if (needsRealloc) {
+        allocatedWidth = nextWidth;
+        allocatedHeight = targetAllocHeight;
+        canvas.width = Math.round(allocatedWidth * dpr);
+        canvas.height = Math.round(allocatedHeight * dpr);
+        canvas.style.width = `${allocatedWidth}px`;
+        canvas.style.height = `${allocatedHeight}px`;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        readThemeColors();
+      }
+
       measureLayout();
-      if (initialized) {
+      if (initialized && needsRealloc) {
         renderFrame(prefersReduced ? 0 : performance.now());
       }
     };
@@ -292,10 +336,9 @@ export function ScrollMorphCanvas() {
     resize();
     const initialScrollY = window.scrollY;
     smoothScroll = Math.max(0, Math.min(1, initialScrollY / maxScroll));
-    smoothDetach =
-      hasHero && !isMobileMode
-        ? smoothstep((110 - (heroBottomDoc - initialScrollY)) / 350)
-        : 1;
+    smoothDetach = hasHero
+      ? computeTargetDetach(heroBottomDoc - initialScrollY)
+      : 1;
     initialized = true;
     renderFrame(prefersReduced ? 0 : performance.now());
 
@@ -310,10 +353,9 @@ export function ScrollMorphCanvas() {
         : window.__lenis
           ? window.__lenis.scroll
           : window.scrollY;
-      smoothDetach =
-        hasHero && !isMobileMode
-          ? smoothstep((110 - (heroBottomDoc - scrollY)) / 350)
-          : 1;
+      smoothDetach = hasHero
+        ? computeTargetDetach(heroBottomDoc - scrollY)
+        : 1;
       if (prefersReduced) {
         renderFrame(0);
       }
