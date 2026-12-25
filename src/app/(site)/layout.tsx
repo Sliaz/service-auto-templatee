@@ -4,6 +4,7 @@ import { MobileStickyBar } from "@/components/layout/MobileStickyBar";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { AtelierCurtain } from "@/components/motion/AtelierCurtain";
+import { AtelierCurtainView } from "@/components/motion/AtelierCurtainView";
 import { ScrollMorphCanvas } from "@/components/motion/ScrollMorphCanvas";
 import { SmoothScrollProvider } from "@/components/motion/SmoothScrollProvider";
 import { buildAutoRepairJsonLd } from "@/lib/seo/json-ld";
@@ -41,7 +42,11 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       className="relative flex min-h-screen flex-col bg-canvas text-ink"
     >
       <SmoothScrollProvider />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <AtelierCurtainView businessName={content.settings.businessName} />
+        }
+      >
         <AtelierCurtain businessName={content.settings.businessName} />
       </Suspense>
       <Suspense fallback={null}>

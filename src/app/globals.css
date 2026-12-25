@@ -330,6 +330,10 @@ body {
     display: none;
   }
 
+  .atelier-curtain {
+    display: none;
+  }
+
   *,
   *::before,
   *::after {
