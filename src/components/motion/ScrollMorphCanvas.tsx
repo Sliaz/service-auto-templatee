@@ -120,11 +120,11 @@ export function ScrollMorphCanvas() {
     };
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      dpr = Math.min(window.devicePixelRatio || 1, 3);
       width = window.innerWidth;
       height = window.innerHeight;
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -156,7 +156,7 @@ export function ScrollMorphCanvas() {
     let smoothDetach = 0;
     let smoothScroll = 0;
     let rafId = 0;
-    const SEGMENTS = 64;
+    const SEGMENTS = 96;
 
     const renderFrame = (timeMs: number) => {
       const scrollY = window.__lenis ? window.__lenis.scroll : window.scrollY;
@@ -205,7 +205,8 @@ export function ScrollMorphCanvas() {
 
       for (let i = 0; i < STRANDS.length; i += 1) {
         const s = STRANDS[i];
-        const alpha = lerp(s.seamAlpha, s.bodyAlpha, detach);
+        const bodyAlpha = isMobile ? s.bodyAlpha * 0.45 : s.bodyAlpha;
+        const alpha = lerp(s.seamAlpha, bodyAlpha, detach);
         if (alpha <= 0.015) continue;
 
         ctx.beginPath();

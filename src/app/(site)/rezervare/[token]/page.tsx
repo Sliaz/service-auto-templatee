@@ -173,43 +173,52 @@ async function BookingVerificationContent({
 
       <div className="p-6 sm:p-8">
         <dl className="divide-y divide-line text-sm">
-          <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-ink-muted">Cod programare</dt>
-            <dd className="tabular-data text-base font-bold text-ink">
+          <div className="flex items-baseline justify-between gap-4 py-3.5">
+            <dt className="shrink-0 text-ink-muted">Cod programare</dt>
+            <dd className="tabular-data text-right text-base font-bold text-ink">
               {booking.code}
             </dd>
           </div>
 
-          <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-ink-muted">Stare</dt>
-            <dd className="font-semibold text-ink">{statusMeta.label}</dd>
+          <div className="flex items-baseline justify-between gap-4 py-3.5">
+            <dt className="shrink-0 text-ink-muted">Stare</dt>
+            <dd className="text-right font-semibold text-ink">{statusMeta.label}</dd>
           </div>
 
-          <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-ink-muted">Număr înmatriculare</dt>
-            <dd className="tabular-data text-base font-bold text-ink">
+          <div className="flex items-baseline justify-between gap-4 py-3.5">
+            <dt className="shrink-0 text-ink-muted">Număr înmatriculare</dt>
+            <dd className="tabular-data text-right text-base font-bold text-ink">
               {booking.plate}
             </dd>
           </div>
 
-          <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-ink-muted">Serviciu</dt>
+          <div className="flex items-baseline justify-between gap-4 py-3.5">
+            <dt className="shrink-0 text-ink-muted">Serviciu</dt>
             <dd className="text-right font-semibold text-ink">
               {booking.serviceTitle}
             </dd>
           </div>
 
-          <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-ink-muted">Data și ora</dt>
+          <div className="flex items-baseline justify-between gap-4 py-3.5">
+            <dt className="shrink-0 text-ink-muted">Data și ora</dt>
             <dd className="tabular-data text-right font-semibold text-ink">
-              {booking.kind === "slot" && booking.date && booking.startTime
-                ? `${formatDateRo(booking.date)} · ${booking.startTime} (~${booking.durationMinutes} min)`
-                : "Cerere ofertă (confirmare telefonică)"}
+              {booking.kind === "slot" && booking.date && booking.startTime ? (
+                <>
+                  <span className="whitespace-nowrap">
+                    {formatDateRo(booking.date)} · {booking.startTime}
+                  </span>{" "}
+                  <span className="whitespace-nowrap text-ink-muted">
+                    (~{booking.durationMinutes} min)
+                  </span>
+                </>
+              ) : (
+                "Cerere ofertă (confirmare telefonică)"
+              )}
             </dd>
           </div>
 
-          <div className="flex items-center justify-between gap-4 py-3.5">
-            <dt className="text-ink-muted">Atelier</dt>
+          <div className="flex items-baseline justify-between gap-4 py-3.5">
+            <dt className="shrink-0 text-ink-muted">Atelier</dt>
             <dd className="text-right font-medium text-ink">
               {settings.businessName} · {fullAddress}
             </dd>
@@ -254,7 +263,7 @@ export default function BookingVerificationPage({
   params: Promise<{ token: string }>;
 }) {
   return (
-    <section className="relative z-10 py-12 sm:py-16 lg:py-20">
+    <section className="relative z-10 pb-24 pt-10 sm:py-16 lg:py-20">
       <div className="mx-auto max-w-2xl px-4 sm:px-6">
         <Link
           href="/"
