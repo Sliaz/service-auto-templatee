@@ -115,6 +115,12 @@ export function ScrollMorphCanvas() {
     let maxScroll = 1;
     let hasHero = false;
     let heroBottomDoc = -200;
+    let seamCanvas: HTMLCanvasElement | null = null;
+    let seamCtx: CanvasRenderingContext2D | null = null;
+    let seamHasDrawing = false;
+    let fixedHasDrawing = false;
+    const SEAM_CANVAS_HEIGHT = 192;
+    const SEAM_CENTER_Y = SEAM_CANVAS_HEIGHT / 2;
     let canvasRgb: RGB = { r: 244, g: 242, b: 236 };
     let brandRgb: RGB = { r: 200, g: 62, b: 11 };
     let inkRgb: RGB = { r: 14, g: 17, b: 22 };
@@ -127,11 +133,41 @@ export function ScrollMorphCanvas() {
       inkRgb = parseHexToRgb(styles.getPropertyValue("--color-ink"), inkRgb);
     };
 
+    const syncSeamCanvas = () => {
+      if (!isMobileMode || !hasHero) {
+        seamCanvas = null;
+        seamCtx = null;
+        seamHasDrawing = false;
+        return;
+      }
+
+      const el = document.getElementById("hero-seam-canvas");
+      if (!(el instanceof HTMLCanvasElement)) {
+        seamCanvas = null;
+        seamCtx = null;
+        seamHasDrawing = false;
+        return;
+      }
+
+      seamCanvas = el;
+      seamCtx = el.getContext("2d");
+      if (!seamCtx) return;
+
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(SEAM_CANVAS_HEIGHT * dpr);
+      if (el.width !== targetW || el.height !== targetH) {
+        el.width = targetW;
+        el.height = targetH;
+      }
+      seamCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
     const measureLayout = () => {
       maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       if (pathnameRef.current !== "/") {
         hasHero = false;
         heroBottomDoc = -200;
+        syncSeamCanvas();
         return;
       }
 
@@ -146,6 +182,7 @@ export function ScrollMorphCanvas() {
         hasHero = false;
         heroBottomDoc = -200;
       }
+      syncSeamCanvas();
     };
 
     let smoothDetach = 1;
@@ -209,20 +246,46 @@ export function ScrollMorphCanvas() {
       const detach = smoothDetach;
       const detachEase = detach * detach;
 
-      ctx.clearRect(0, 0, allocatedWidth, allocatedHeight);
-
       const isMobile = width < 640;
       const segments = isMobileMode ? 64 : 96;
       const scaleW = isMobile ? 0.68 : 1;
       const margin = 160;
       const farRadius = Math.hypot(width, height) * 1.15;
 
+      // On mobile while the hero photo bottom edge is on screen (heroBottom > 10),
+      // render the exact same horizontal ribbon into the compositor-locked in-flow
+      // #hero-seam-canvas so iOS/Android touch scrolling has 0ms/0px lag against the photo.
+      const useInFlowSeam =
+        isMobileMode && hasHero && heroBottom > 10 && seamCtx !== null && seamCanvas !== null;
+
+      let targetCtx: CanvasRenderingContext2D;
+      let seamY: number;
+
+      if (useInFlowSeam && seamCtx) {
+        if (fixedHasDrawing) {
+          ctx.clearRect(0, 0, allocatedWidth, allocatedHeight);
+          fixedHasDrawing = false;
+        }
+        seamCtx.clearRect(0, 0, width, SEAM_CANVAS_HEIGHT);
+        seamHasDrawing = true;
+        targetCtx = seamCtx;
+        seamY = SEAM_CENTER_Y;
+      } else {
+        if (seamHasDrawing && seamCtx) {
+          seamCtx.clearRect(0, 0, width, SEAM_CANVAS_HEIGHT);
+          seamHasDrawing = false;
+        }
+        ctx.clearRect(0, 0, allocatedWidth, allocatedHeight);
+        fixedHasDrawing = true;
+        targetCtx = ctx;
+        seamY = hasHero ? Math.max(-margin, heroBottom) : -margin;
+      }
+
       // Single smooth quadratic Bezier (P0 -> P1 -> P2) driven by one unified `detach`:
-      // - While Hero is visible (detach near 0), P0 stays pinned on the right at (width + margin, heroBottom).
+      // - While Hero is visible (detach near 0), P0 stays pinned on the right at (width + margin, seamY).
       // - As Hero scrolls off top (detach -> 1), P0/P1/P2 settle together in one fluid motion
       //   into the vertical reading column — no second sideways sweep later in the page.
       const anchorX = width * readingAnchorX(p);
-      const seamY = hasHero ? Math.max(-margin, heroBottom) : -margin;
 
       const p0x = lerp(width + margin, anchorX, detachEase);
       const p0y = seamY;
@@ -246,11 +309,11 @@ export function ScrollMorphCanvas() {
         if (alpha <= 0.015) continue;
 
         const strandThickness =
-          isMobileMode && s.role === "canvas" ? 128 : s.thickness;
+          isMobileMode && s.role === "canvas" ? 120 : s.thickness;
         const strandOffset =
-          isMobileMode && s.role === "canvas" ? 20 : s.bundleOffset;
+          isMobileMode && s.role === "canvas" ? 24 : s.bundleOffset;
 
-        ctx.beginPath();
+        targetCtx.beginPath();
 
         for (let step = 0; step <= segments; step += 1) {
           const u = step / segments; // 0 (right / top) .. 1 (left / bottom)
@@ -277,17 +340,17 @@ export function ScrollMorphCanvas() {
           const y = by + normY * perp;
 
           if (step === 0) {
-            ctx.moveTo(x, y);
+            targetCtx.moveTo(x, y);
           } else {
-            ctx.lineTo(x, y);
+            targetCtx.lineTo(x, y);
           }
         }
 
-        ctx.lineWidth = strandThickness * scaleW;
-        ctx.lineCap = "butt";
-        ctx.lineJoin = "round";
-        ctx.strokeStyle = colorForRole(s.role, alpha);
-        ctx.stroke();
+        targetCtx.lineWidth = strandThickness * scaleW;
+        targetCtx.lineCap = "butt";
+        targetCtx.lineJoin = "round";
+        targetCtx.strokeStyle = colorForRole(s.role, alpha);
+        targetCtx.stroke();
       }
     };
 

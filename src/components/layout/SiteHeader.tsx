@@ -78,10 +78,10 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
       }
       accumulatedDelta += delta;
 
-      if (accumulatedDelta > 10) {
+      if (accumulatedDelta > 14) {
         accumulatedDelta = 0;
         setHiddenPath(pathname);
-      } else if (accumulatedDelta < -8) {
+      } else if (accumulatedDelta < -12) {
         accumulatedDelta = 0;
         setHiddenPath(null);
       }

@@ -20,21 +20,32 @@ export function HeroSection({ settings, home }: HeroSectionProps) {
     <section
       id="hero"
       data-surface="inverse"
-      className="relative flex min-h-[calc(100svh-4.75rem)] items-end overflow-hidden bg-inverse text-inverse-ink md:min-h-[calc(100svh-5.5rem)]"
+      className="relative flex min-h-[calc(100svh-4.75rem)] items-end overflow-x-clip bg-inverse text-inverse-ink md:min-h-[calc(100svh-5.5rem)]"
     >
-      <Image
-        src={home.heroImage.url}
-        alt={home.heroImage.alt}
-        fill
-        priority
-        sizes="100vw"
-        className="z-0 object-cover object-[72%_center] sm:object-[64%_center] lg:object-center"
-      />
-
-      {/* Directional dark scrim for guaranteed legibility on left/bottom */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 z-[1] bg-gradient-to-t from-inverse via-inverse/70 to-inverse/20 lg:bg-gradient-to-r lg:from-inverse/95 lg:via-inverse/65 lg:to-inverse/15"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <Image
+          src={home.heroImage.url}
+          alt={home.heroImage.alt}
+          fill
+          priority
+          sizes="100vw"
+          className="z-0 object-cover object-[72%_center] sm:object-[64%_center] lg:object-center"
+        />
+
+        {/* Directional dark scrim for guaranteed legibility on left/bottom */}
+        <div
+          className="absolute inset-0 z-[1] bg-gradient-to-t from-inverse via-inverse/70 to-inverse/20 lg:bg-gradient-to-r lg:from-inverse/95 lg:via-inverse/65 lg:to-inverse/15"
+        />
+      </div>
+
+      {/* Mobile compositor-locked canvas for the hero-seam ribbon (0ms scroll lag on iOS/Android) */}
+      <canvas
+        id="hero-seam-canvas"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -bottom-24 z-[6] block h-48 w-full md:hidden"
       />
 
       <div className="relative z-20 mx-auto w-full max-w-6xl px-4 pb-24 pt-24 sm:px-6 sm:pb-28 lg:py-28">
