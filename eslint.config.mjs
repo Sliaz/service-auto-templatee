@@ -12,6 +12,13 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Agent and design tooling directories:
+    ".agent/**",
+    ".agents/**",
+    ".codex/**",
+    ".gemini/**",
+    ".opencode/**",
+    ".impeccable/**",
   ]),
 ]);
 
