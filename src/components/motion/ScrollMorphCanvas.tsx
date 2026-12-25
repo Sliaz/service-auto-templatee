@@ -1,0 +1,286 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+interface RGB {
+  r: number;
+  g: number;
+  b: number;
+}
+
+function parseHexToRgb(hex: string, fallback: RGB): RGB {
+  const clean = hex.trim().replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return fallback;
+  const int = Number.parseInt(clean, 16);
+  return {
+    r: (int >> 16) & 255,
+    g: (int >> 8) & 255,
+    b: int & 255,
+  };
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+function smoothstep(t: number): number {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
+interface UnifiedStrand {
+  thickness: number;
+  /** Offset across the ribbon bundle in px (perpendicular to the ribbon flow) */
+  bundleOffset: number;
+  /** Small phase lag so strands move in unison like one cohesive ribbon */
+  phaseLag: number;
+  role: "canvas" | "sand" | "brand" | "brandDeep" | "ink";
+  seamAlpha: number;
+  bodyAlpha: number;
+}
+
+const STRANDS: UnifiedStrand[] = [
+  // Opaque canvas-colored base band: seals the Hero photo seam, then gently fades away
+  { thickness: 92, bundleOffset: 28, phaseLag: 0.0, role: "canvas", seamAlpha: 0.98, bodyAlpha: 0.0 },
+  // 7 cohesive bands (thick, medium & fine hairlines) flowing together in unison
+  { thickness: 38, bundleOffset: -42, phaseLag: 0.16, role: "sand", seamAlpha: 0.88, bodyAlpha: 0.62 },
+  { thickness: 22, bundleOffset: -14, phaseLag: 0.06, role: "brand", seamAlpha: 0.84, bodyAlpha: 0.5 },
+  { thickness: 13, bundleOffset: 10, phaseLag: 0.1, role: "brandDeep", seamAlpha: 0.66, bodyAlpha: 0.42 },
+  { thickness: 10, bundleOffset: 28, phaseLag: 0.18, role: "ink", seamAlpha: 0.34, bodyAlpha: 0.24 },
+  { thickness: 6, bundleOffset: -64, phaseLag: 0.24, role: "brand", seamAlpha: 0.72, bodyAlpha: 0.44 },
+  { thickness: 3.5, bundleOffset: 46, phaseLag: 0.28, role: "ink", seamAlpha: 0.38, bodyAlpha: 0.28 },
+  { thickness: 2.5, bundleOffset: 0, phaseLag: 0.03, role: "sand", seamAlpha: 0.78, bodyAlpha: 0.52 },
+];
+
+/**
+ * Horizontal anchor (0..1 of viewport width) guiding the eye along each section's
+ * natural reading column as the user scrolls down the page.
+ */
+function readingAnchorX(scrollP: number): number {
+  const waypoints = [
+    { p: 0.0, x: 0.18 },
+    { p: 0.28, x: 0.13 },
+    { p: 0.54, x: 0.22 },
+    { p: 0.78, x: 0.78 },
+    { p: 1.0, x: 0.18 },
+  ];
+
+  const clamped = Math.max(0, Math.min(1, scrollP));
+  for (let i = 0; i < waypoints.length - 1; i += 1) {
+    const a = waypoints[i];
+    const b = waypoints[i + 1];
+    if (clamped >= a.p && clamped <= b.p) {
+      const local = smoothstep((clamped - a.p) / (b.p - a.p));
+      return lerp(a.x, b.x, local);
+    }
+  }
+  return 0.18;
+}
+
+/**
+ * Unified serpentine guide ribbons with mathematically guaranteed off-screen endpoints:
+ * Uses a continuous axis rotation (`0` horizontal across `#hero`'s bottom edge ->
+ * `PI/2` vertical along the reading path) with half-length `0.85 * viewport diagonal`
+ * so endpoints NEVER enter the viewport at any point during the transition or scroll.
+ */
+export function ScrollMorphCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    let width = 0;
+    let height = 0;
+    let dpr = 1;
+    let maxScroll = 1;
+    let heroBottomDoc = 0;
+    let canvasRgb: RGB = { r: 244, g: 242, b: 236 };
+    let brandRgb: RGB = { r: 200, g: 62, b: 11 };
+    let inkRgb: RGB = { r: 14, g: 17, b: 22 };
+
+    const readThemeColors = () => {
+      const target = canvas.parentElement ?? document.documentElement;
+      const styles = window.getComputedStyle(target);
+      canvasRgb = parseHexToRgb(styles.getPropertyValue("--color-canvas"), canvasRgb);
+      brandRgb = parseHexToRgb(styles.getPropertyValue("--color-brand"), brandRgb);
+      inkRgb = parseHexToRgb(styles.getPropertyValue("--color-ink"), inkRgb);
+    };
+
+    const measureLayout = () => {
+      maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const heroEl = document.getElementById("hero");
+      heroBottomDoc = heroEl
+        ? heroEl.getBoundingClientRect().bottom + window.scrollY
+        : -200;
+    };
+
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      readThemeColors();
+      measureLayout();
+    };
+
+    resize();
+    window.addEventListener("resize", resize);
+    const resizeObserver = new ResizeObserver(measureLayout);
+    resizeObserver.observe(document.body);
+
+    const colorForRole = (role: UnifiedStrand["role"], alpha: number): string => {
+      switch (role) {
+        case "canvas":
+          return `rgba(${canvasRgb.r}, ${canvasRgb.g}, ${canvasRgb.b}, ${alpha})`;
+        case "sand":
+          return `rgba(${Math.max(0, canvasRgb.r - 20)}, ${Math.max(0, canvasRgb.g - 23)}, ${Math.max(0, canvasRgb.b - 28)}, ${alpha})`;
+        case "brand":
+          return `rgba(${brandRgb.r}, ${brandRgb.g}, ${brandRgb.b}, ${alpha})`;
+        case "brandDeep":
+          return `rgba(${Math.round(brandRgb.r * 0.72)}, ${Math.round(brandRgb.g * 0.72)}, ${Math.round(brandRgb.b * 0.72)}, ${alpha})`;
+        case "ink":
+        default:
+          return `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, ${alpha})`;
+      }
+    };
+
+    let smoothDetach = 0;
+    let smoothScroll = 0;
+    let rafId = 0;
+    const SEGMENTS = 64;
+
+    const renderFrame = (timeMs: number) => {
+      const scrollY = window.__lenis ? window.__lenis.scroll : window.scrollY;
+      const heroBottom = heroBottomDoc - scrollY;
+
+      const rawScroll = Math.max(0, Math.min(1, scrollY / maxScroll));
+      smoothScroll += (rawScroll - smoothScroll) * (prefersReduced ? 1 : 0.08);
+
+      // Single unified smooth transition between Hero seam and vertical reading column
+      const targetDetach = smoothstep((110 - heroBottom) / 350);
+      const detachLerp = prefersReduced ? 1 : targetDetach < smoothDetach ? 0.14 : 0.085;
+      smoothDetach += (targetDetach - smoothDetach) * detachLerp;
+
+      const t = prefersReduced ? 0 : timeMs * 0.00042;
+      const p = smoothScroll;
+      const detach = smoothDetach;
+      const detachEase = detach * detach;
+
+      ctx.clearRect(0, 0, width, height);
+
+      const isMobile = width < 640;
+      const scaleW = isMobile ? 0.68 : 1;
+      const margin = 160;
+      const farRadius = Math.hypot(width, height) * 1.15;
+
+      // Single smooth quadratic Bezier (P0 -> P1 -> P2) driven by one unified `detach`:
+      // - While Hero is visible (detach near 0), P0 stays pinned on the right at (width + margin, heroBottom).
+      // - As Hero scrolls off top (detach -> 1), P0/P1/P2 settle together in one fluid motion
+      //   into the vertical reading column — no second sideways sweep later in the page.
+      const anchorX = width * readingAnchorX(p);
+      const seamY = Math.max(-margin, heroBottom);
+
+      const p0x = lerp(width + margin, anchorX, detachEase);
+      const p0y = seamY;
+
+      const p1x = lerp(width * 0.5, anchorX, detach);
+      const p1y = lerp(seamY, height * 0.45, detachEase);
+
+      const swingAngle = lerp(Math.PI, Math.PI * 0.5, detach);
+      const p2x = p1x + Math.cos(swingAngle) * farRadius;
+      const p2y = p1y + Math.sin(swingAngle) * farRadius;
+
+      const waveAmp = lerp(12 * scaleW, Math.min(width * 0.085, 105) * scaleW, detach);
+      const waveFreq = lerp(2.2, 1.85, detach);
+      const travelPhase = p * 3.0 + t;
+
+      for (let i = 0; i < STRANDS.length; i += 1) {
+        const s = STRANDS[i];
+        const alpha = lerp(s.seamAlpha, s.bodyAlpha, detach);
+        if (alpha <= 0.015) continue;
+
+        ctx.beginPath();
+
+        for (let step = 0; step <= SEGMENTS; step += 1) {
+          const u = step / SEGMENTS; // 0 (right / top) .. 1 (left / bottom)
+          const mt = 1 - u;
+
+          const bx = mt * mt * p0x + 2 * mt * u * p1x + u * u * p2x;
+          const by = mt * mt * p0y + 2 * mt * u * p1y + u * u * p2y;
+
+          const tx = 2 * mt * (p1x - p0x) + 2 * u * (p2x - p1x);
+          const ty = 2 * mt * (p1y - p0y) + 2 * u * (p2y - p1y);
+          const tLen = Math.hypot(tx, ty) || 1;
+
+          // At detach=0 (tangent = (-1, 0)), normal = (0, +1) matching original band order
+          const normX = ty / tLen;
+          const normY = -tx / tLen;
+
+          const wave =
+            Math.sin(u * Math.PI * waveFreq * 2 - travelPhase - s.phaseLag) * waveAmp +
+            Math.cos(u * Math.PI * waveFreq * 3.2 - t * 0.7 - s.phaseLag) * (waveAmp * 0.25);
+
+          const perp = s.bundleOffset * scaleW + wave;
+
+          const x = bx + normX * perp;
+          const y = by + normY * perp;
+
+          if (step === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+
+        ctx.lineWidth = s.thickness * scaleW;
+        ctx.lineCap = "butt";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = colorForRole(s.role, alpha);
+        ctx.stroke();
+      }
+    };
+
+    if (prefersReduced) {
+      renderFrame(0);
+      const onStaticScroll = () => renderFrame(0);
+      window.addEventListener("scroll", onStaticScroll, { passive: true });
+      return () => {
+        resizeObserver.disconnect();
+        window.removeEventListener("resize", resize);
+        window.removeEventListener("scroll", onStaticScroll);
+      };
+    }
+
+    const loop = (timeMs: number) => {
+      if (!document.hidden) {
+        renderFrame(timeMs);
+      }
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-[5]"
+    />
+  );
+}
