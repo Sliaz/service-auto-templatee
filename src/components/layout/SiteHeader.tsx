@@ -25,7 +25,9 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
   const pathname = usePathname();
   const isHome = pathname === "/";
   const [heroHidden, setHeroHidden] = useState(false);
+  const [hiddenPath, setHiddenPath] = useState<string | null>(null);
   const compact = !isHome || heroHidden;
+  const mobileHidden = hiddenPath === pathname;
   const phoneDisplay = formatPhoneDisplay(settings.phone);
 
   useEffect(() => {
@@ -45,6 +47,60 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
     return () => observer.disconnect();
   }, [isHome]);
 
+  useEffect(() => {
+    let lastY = window.scrollY;
+    let accumulatedDelta = 0;
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
+      const currentY = Math.max(0, window.scrollY);
+      const delta = currentY - lastY;
+      lastY = currentY;
+
+      if (currentY <= 76) {
+        accumulatedDelta = 0;
+        setHiddenPath(null);
+        return;
+      }
+
+      if (delta === 0) return;
+
+      const atBottom =
+        currentY + window.innerHeight >= document.documentElement.scrollHeight - 4;
+      if (atBottom && delta < 0) return;
+
+      if (
+        (delta > 0 && accumulatedDelta < 0) ||
+        (delta < 0 && accumulatedDelta > 0)
+      ) {
+        accumulatedDelta = 0;
+      }
+      accumulatedDelta += delta;
+
+      if (accumulatedDelta > 10) {
+        accumulatedDelta = 0;
+        setHiddenPath(pathname);
+      } else if (accumulatedDelta < -8) {
+        accumulatedDelta = 0;
+        setHiddenPath(null);
+      }
+    };
+
+    const onScroll = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(update);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [pathname]);
+
   const sectionHref = (hash: string) => (isHome ? hash : `/${hash}`);
 
   return (
@@ -57,8 +113,14 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
 
       <header
         data-surface="inverse"
-        className={`fixed inset-x-0 top-0 z-40 overflow-hidden bg-inverse text-inverse-ink transition-[height,box-shadow] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          compact ? "h-15 shadow-[0_6px_24px_rgba(0,0,0,0.28)]" : "h-19 sm:h-22"
+        className={`fixed inset-x-0 top-0 z-40 overflow-hidden bg-inverse text-inverse-ink will-change-transform transition-[transform,height,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:translate-y-0 focus-within:pointer-events-auto md:translate-y-0 md:pointer-events-auto md:duration-500 ${
+          compact
+            ? mobileHidden
+              ? "h-15 shadow-none md:shadow-[0_6px_24px_rgba(0,0,0,0.28)]"
+              : "h-15 shadow-[0_6px_24px_rgba(0,0,0,0.28)]"
+            : "h-19 sm:h-22"
+        } ${
+          mobileHidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
         }`}
       >
         <div className="mx-auto flex h-full max-w-6xl items-center justify-between gap-3 px-4 sm:gap-4 sm:px-6">
