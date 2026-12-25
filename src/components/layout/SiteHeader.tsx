@@ -108,17 +108,17 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
       {/* Static in-flow spacer matching the expanded header height so compacting never shifts page scroll */}
       <div
         aria-hidden="true"
-        className={isHome ? "h-19 shrink-0 bg-inverse sm:h-22" : "h-15 shrink-0 bg-inverse"}
+        className={isHome ? "h-19 shrink-0 bg-inverse md:h-22" : "h-15 shrink-0 bg-inverse"}
       />
 
       <header
         data-surface="inverse"
-        className={`fixed inset-x-0 top-0 z-40 overflow-hidden bg-inverse text-inverse-ink will-change-[translate,transform] transition-[translate,transform,height,box-shadow] duration-[350ms] ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:translate-y-0 focus-within:pointer-events-auto md:translate-y-0 md:pointer-events-auto md:duration-500 ${
+        className={`fixed inset-x-0 top-0 z-40 overflow-hidden bg-inverse text-inverse-ink transition-transform duration-200 focus-within:translate-y-0 focus-within:pointer-events-auto md:translate-y-0 md:pointer-events-auto md:transition-[height,box-shadow] md:duration-500 md:ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          isHome ? "h-19" : "h-15"
+        } ${
           compact
-            ? mobileHidden
-              ? "h-15 shadow-none md:shadow-[0_6px_24px_rgba(0,0,0,0.28)]"
-              : "h-15 shadow-[0_6px_24px_rgba(0,0,0,0.28)]"
-            : "h-19 sm:h-22"
+            ? "border-b border-inverse-ink/15 md:h-15 md:border-b-0 md:shadow-[0_6px_24px_rgba(0,0,0,0.28)]"
+            : "md:h-22"
         } ${
           mobileHidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
         }`}
@@ -139,15 +139,15 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
                 alt={settings.logo.alt || settings.businessName}
                 width={settings.logo.width}
                 height={settings.logo.height}
-                className={`h-9 w-auto origin-left object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:h-11 ${
-                  compact ? "scale-[0.75]" : "scale-100"
+                className={`h-9 w-auto origin-left object-contain transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] md:h-11 ${
+                  compact ? "md:scale-[0.75]" : "scale-100"
                 }`}
                 priority
               />
             ) : (
               <span
                 className={`flex min-w-0 origin-left items-center gap-2.5 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:gap-3 ${
-                  compact ? "scale-[0.88] sm:scale-[0.74]" : "scale-100"
+                  compact ? "md:scale-[0.74]" : "scale-100"
                 }`}
               >
                 <span
@@ -161,7 +161,7 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
                   {settings.tagline ? (
                     <span
                       className={`mt-1 truncate whitespace-nowrap text-[11px] font-medium text-inverse-ink/70 transition-opacity duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] sm:text-sm ${
-                        compact ? "hidden sm:block sm:opacity-80" : "opacity-100"
+                        compact ? "md:opacity-80" : "opacity-100"
                       }`}
                     >
                       {settings.tagline}

@@ -60,7 +60,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
         fallback={
           <div
             aria-hidden="true"
-            className="h-19 shrink-0 bg-inverse sm:h-22"
+            className="h-19 shrink-0 bg-inverse md:h-22"
           />
         }
       >
