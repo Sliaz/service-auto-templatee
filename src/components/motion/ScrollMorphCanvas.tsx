@@ -105,12 +105,15 @@ export function ScrollMorphCanvas() {
     if (!ctx) return;
 
     const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const coarsePointerQuery = window.matchMedia("(pointer: coarse)");
 
     let width = 0;
     let height = 0;
     let dpr = 1;
+    let isMobileMode = false;
     let maxScroll = 1;
     let hasHero = false;
+    let heroEl: HTMLElement | null = null;
     let heroBottomDoc = -200;
     let canvasRgb: RGB = { r: 244, g: 242, b: 236 };
     let brandRgb: RGB = { r: 200, g: 62, b: 11 };
@@ -128,40 +131,29 @@ export function ScrollMorphCanvas() {
       maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       if (pathnameRef.current !== "/") {
         hasHero = false;
+        heroEl = null;
         heroBottomDoc = -200;
         return;
       }
 
-      const heroEl = document.getElementById("hero");
-      const heroRect = heroEl?.getBoundingClientRect();
+      const foundHero = document.getElementById("hero");
+      const heroRect = foundHero?.getBoundingClientRect();
       // Guard against hidden preserved routes (e.g. React <Activity> / display:none)
       // whose bounding rect collapses to 0 and would otherwise set heroBottomDoc = scrollY.
-      if (heroEl && heroRect && heroRect.height > 0 && heroRect.width > 0) {
+      if (foundHero && heroRect && heroRect.height > 0 && heroRect.width > 0) {
         hasHero = true;
+        heroEl = foundHero;
         heroBottomDoc = heroRect.bottom + window.scrollY;
       } else {
         hasHero = false;
+        heroEl = null;
         heroBottomDoc = -200;
       }
     };
 
-    const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 3);
-      width = window.innerWidth;
-      height = window.innerHeight;
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      readThemeColors();
-      measureLayout();
-    };
-
-    resize();
-    window.addEventListener("resize", resize);
-    const resizeObserver = new ResizeObserver(measureLayout);
-    resizeObserver.observe(document.body);
+    let smoothDetach = 1;
+    let smoothScroll = 0;
+    let rafId = 0;
 
     const colorForRole = (role: UnifiedStrand["role"], alpha: number): string => {
       switch (role) {
@@ -179,17 +171,29 @@ export function ScrollMorphCanvas() {
       }
     };
 
-    let smoothDetach = hasHero ? 0 : 1;
-    let smoothScroll = 0;
-    let rafId = 0;
-    const SEGMENTS = 96;
-
     const renderFrame = (timeMs: number) => {
-      const scrollY = window.__lenis ? window.__lenis.scroll : window.scrollY;
-      const heroBottom = hasHero ? heroBottomDoc - scrollY : -200;
+      const scrollY = isMobileMode
+        ? window.scrollY
+        : window.__lenis
+          ? window.__lenis.scroll
+          : window.scrollY;
+
+      let heroBottom = -200;
+      if (hasHero) {
+        if (isMobileMode && heroEl && heroEl.isConnected) {
+          const rect = heroEl.getBoundingClientRect();
+          heroBottom = rect.height > 0 ? rect.bottom : -200;
+        } else {
+          heroBottom = heroBottomDoc - scrollY;
+        }
+      }
 
       const rawScroll = Math.max(0, Math.min(1, scrollY / maxScroll));
-      smoothScroll += (rawScroll - smoothScroll) * (prefersReduced ? 1 : 0.08);
+      if (prefersReduced || isMobileMode) {
+        smoothScroll = rawScroll;
+      } else {
+        smoothScroll += (rawScroll - smoothScroll) * 0.08;
+      }
 
       // Single unified smooth transition between Hero seam and vertical reading column.
       // Pages without a visible Hero (e.g. legal pages) stay locked in the vertical reading state.
@@ -197,8 +201,12 @@ export function ScrollMorphCanvas() {
         smoothDetach = 1;
       } else {
         const targetDetach = smoothstep((110 - heroBottom) / 350);
-        const detachLerp = prefersReduced ? 1 : targetDetach < smoothDetach ? 0.14 : 0.085;
-        smoothDetach += (targetDetach - smoothDetach) * detachLerp;
+        if (prefersReduced || isMobileMode) {
+          smoothDetach = targetDetach;
+        } else {
+          const detachLerp = targetDetach < smoothDetach ? 0.14 : 0.085;
+          smoothDetach += (targetDetach - smoothDetach) * detachLerp;
+        }
       }
 
       const t = prefersReduced ? 0 : timeMs * 0.00042;
@@ -209,6 +217,7 @@ export function ScrollMorphCanvas() {
       ctx.clearRect(0, 0, width, height);
 
       const isMobile = width < 640;
+      const segments = isMobileMode ? 64 : 96;
       const scaleW = isMobile ? 0.68 : 1;
       const margin = 160;
       const farRadius = Math.hypot(width, height) * 1.15;
@@ -242,8 +251,8 @@ export function ScrollMorphCanvas() {
 
         ctx.beginPath();
 
-        for (let step = 0; step <= SEGMENTS; step += 1) {
-          const u = step / SEGMENTS; // 0 (right / top) .. 1 (left / bottom)
+        for (let step = 0; step <= segments; step += 1) {
+          const u = step / segments; // 0 (right / top) .. 1 (left / bottom)
           const mt = 1 - u;
 
           const bx = mt * mt * p0x + 2 * mt * u * p1x + u * u * p2x;
@@ -281,9 +290,44 @@ export function ScrollMorphCanvas() {
       }
     };
 
+    let initialized = false;
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      isMobileMode = width < 768 || coarsePointerQuery.matches;
+      dpr = Math.min(window.devicePixelRatio || 1, isMobileMode ? 2 : 3);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      readThemeColors();
+      measureLayout();
+      if (initialized) {
+        renderFrame(prefersReduced ? 0 : performance.now());
+      }
+    };
+
+    resize();
+    const initialScrollY = window.scrollY;
+    smoothScroll = Math.max(0, Math.min(1, initialScrollY / maxScroll));
+    smoothDetach = hasHero
+      ? smoothstep((110 - (heroBottomDoc - initialScrollY)) / 350)
+      : 1;
+    initialized = true;
+    renderFrame(prefersReduced ? 0 : performance.now());
+    window.addEventListener("resize", resize);
+    const resizeObserver = new ResizeObserver(measureLayout);
+    resizeObserver.observe(document.body);
+
     onRouteChangeRef.current = () => {
       measureLayout();
-      const scrollY = window.__lenis ? window.__lenis.scroll : window.scrollY;
+      const scrollY = isMobileMode
+        ? window.scrollY
+        : window.__lenis
+          ? window.__lenis.scroll
+          : window.scrollY;
       smoothDetach = hasHero ? smoothstep((110 - (heroBottomDoc - scrollY)) / 350) : 1;
       if (prefersReduced) {
         renderFrame(0);
@@ -302,6 +346,13 @@ export function ScrollMorphCanvas() {
       };
     }
 
+    const onMobileScroll = () => {
+      if (isMobileMode && !document.hidden) {
+        renderFrame(performance.now());
+      }
+    };
+    window.addEventListener("scroll", onMobileScroll, { passive: true });
+
     const loop = (timeMs: number) => {
       if (!document.hidden) {
         renderFrame(timeMs);
@@ -316,6 +367,7 @@ export function ScrollMorphCanvas() {
       resizeObserver.disconnect();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", onMobileScroll);
     };
   }, []);
 
