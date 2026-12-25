@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 
 interface RGB {
   r: number;
@@ -85,6 +86,17 @@ function readingAnchorX(scrollP: number): number {
  */
 export function ScrollMorphCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pathname = usePathname();
+  const pathnameRef = useRef(pathname);
+  const onRouteChangeRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    pathnameRef.current = pathname;
+    const rafId = window.requestAnimationFrame(() => {
+      onRouteChangeRef.current?.();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [pathname]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -98,7 +110,8 @@ export function ScrollMorphCanvas() {
     let height = 0;
     let dpr = 1;
     let maxScroll = 1;
-    let heroBottomDoc = 0;
+    let hasHero = false;
+    let heroBottomDoc = -200;
     let canvasRgb: RGB = { r: 244, g: 242, b: 236 };
     let brandRgb: RGB = { r: 200, g: 62, b: 11 };
     let inkRgb: RGB = { r: 14, g: 17, b: 22 };
@@ -113,10 +126,23 @@ export function ScrollMorphCanvas() {
 
     const measureLayout = () => {
       maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      if (pathnameRef.current !== "/") {
+        hasHero = false;
+        heroBottomDoc = -200;
+        return;
+      }
+
       const heroEl = document.getElementById("hero");
-      heroBottomDoc = heroEl
-        ? heroEl.getBoundingClientRect().bottom + window.scrollY
-        : -200;
+      const heroRect = heroEl?.getBoundingClientRect();
+      // Guard against hidden preserved routes (e.g. React <Activity> / display:none)
+      // whose bounding rect collapses to 0 and would otherwise set heroBottomDoc = scrollY.
+      if (heroEl && heroRect && heroRect.height > 0 && heroRect.width > 0) {
+        hasHero = true;
+        heroBottomDoc = heroRect.bottom + window.scrollY;
+      } else {
+        hasHero = false;
+        heroBottomDoc = -200;
+      }
     };
 
     const resize = () => {
@@ -153,22 +179,27 @@ export function ScrollMorphCanvas() {
       }
     };
 
-    let smoothDetach = 0;
+    let smoothDetach = hasHero ? 0 : 1;
     let smoothScroll = 0;
     let rafId = 0;
     const SEGMENTS = 96;
 
     const renderFrame = (timeMs: number) => {
       const scrollY = window.__lenis ? window.__lenis.scroll : window.scrollY;
-      const heroBottom = heroBottomDoc - scrollY;
+      const heroBottom = hasHero ? heroBottomDoc - scrollY : -200;
 
       const rawScroll = Math.max(0, Math.min(1, scrollY / maxScroll));
       smoothScroll += (rawScroll - smoothScroll) * (prefersReduced ? 1 : 0.08);
 
-      // Single unified smooth transition between Hero seam and vertical reading column
-      const targetDetach = smoothstep((110 - heroBottom) / 350);
-      const detachLerp = prefersReduced ? 1 : targetDetach < smoothDetach ? 0.14 : 0.085;
-      smoothDetach += (targetDetach - smoothDetach) * detachLerp;
+      // Single unified smooth transition between Hero seam and vertical reading column.
+      // Pages without a visible Hero (e.g. legal pages) stay locked in the vertical reading state.
+      if (!hasHero) {
+        smoothDetach = 1;
+      } else {
+        const targetDetach = smoothstep((110 - heroBottom) / 350);
+        const detachLerp = prefersReduced ? 1 : targetDetach < smoothDetach ? 0.14 : 0.085;
+        smoothDetach += (targetDetach - smoothDetach) * detachLerp;
+      }
 
       const t = prefersReduced ? 0 : timeMs * 0.00042;
       const p = smoothScroll;
@@ -187,7 +218,7 @@ export function ScrollMorphCanvas() {
       // - As Hero scrolls off top (detach -> 1), P0/P1/P2 settle together in one fluid motion
       //   into the vertical reading column — no second sideways sweep later in the page.
       const anchorX = width * readingAnchorX(p);
-      const seamY = Math.max(-margin, heroBottom);
+      const seamY = hasHero ? Math.max(-margin, heroBottom) : -margin;
 
       const p0x = lerp(width + margin, anchorX, detachEase);
       const p0y = seamY;
@@ -250,11 +281,21 @@ export function ScrollMorphCanvas() {
       }
     };
 
+    onRouteChangeRef.current = () => {
+      measureLayout();
+      const scrollY = window.__lenis ? window.__lenis.scroll : window.scrollY;
+      smoothDetach = hasHero ? smoothstep((110 - (heroBottomDoc - scrollY)) / 350) : 1;
+      if (prefersReduced) {
+        renderFrame(0);
+      }
+    };
+
     if (prefersReduced) {
       renderFrame(0);
       const onStaticScroll = () => renderFrame(0);
       window.addEventListener("scroll", onStaticScroll, { passive: true });
       return () => {
+        onRouteChangeRef.current = null;
         resizeObserver.disconnect();
         window.removeEventListener("resize", resize);
         window.removeEventListener("scroll", onStaticScroll);
@@ -271,6 +312,7 @@ export function ScrollMorphCanvas() {
     rafId = window.requestAnimationFrame(loop);
 
     return () => {
+      onRouteChangeRef.current = null;
       resizeObserver.disconnect();
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);

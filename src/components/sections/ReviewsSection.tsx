@@ -296,7 +296,7 @@ export function ReviewsSection({ settings, home }: ReviewsSectionProps) {
   return (
     <section
       id="recenzii"
-      className="relative z-10 scroll-mt-20 border-t border-line py-16 sm:py-24"
+      className="relative z-10 scroll-mt-15 border-t border-line py-16 sm:py-24"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">

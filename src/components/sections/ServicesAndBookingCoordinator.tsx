@@ -26,7 +26,7 @@ export function ServicesAndBookingCoordinator({
     if (target) {
       if (window.__lenis) {
         window.__lenis.scrollTo(target, {
-          offset: -64,
+          offset: 0,
           duration: 1.15,
           easing: (t) => 1 - (1 - t) ** 4,
         });

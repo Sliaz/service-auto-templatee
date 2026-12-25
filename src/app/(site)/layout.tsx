@@ -44,7 +44,9 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
       <Suspense fallback={null}>
         <AtelierCurtain businessName={content.settings.businessName} />
       </Suspense>
-      <ScrollMorphCanvas />
+      <Suspense fallback={null}>
+        <ScrollMorphCanvas />
+      </Suspense>
 
       <a
         href="#continut"

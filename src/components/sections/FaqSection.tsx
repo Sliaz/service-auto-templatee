@@ -11,7 +11,7 @@ export function FaqSection({ home }: FaqSectionProps) {
   return (
     <section
       id="intrebari"
-      className="relative z-10 scroll-mt-20 border-t border-line py-16 sm:py-24"
+      className="relative z-10 scroll-mt-15 border-t border-line py-16 sm:py-24"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="grid gap-10 lg:grid-cols-12">

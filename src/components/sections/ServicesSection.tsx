@@ -92,7 +92,7 @@ export function ServicesSection({
   return (
     <section
       id="servicii"
-      className="relative z-10 scroll-mt-20 py-16 sm:py-24"
+      className="relative z-10 scroll-mt-15 py-16 sm:py-24"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">

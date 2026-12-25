@@ -223,7 +223,7 @@ export function BookingSection({
     if (section) {
       if (window.__lenis) {
         window.__lenis.scrollTo(section, {
-          offset: -64,
+          offset: 0,
           duration: 1.0,
           easing: (t) => 1 - (1 - t) ** 4,
         });
@@ -314,7 +314,7 @@ export function BookingSection({
   return (
     <section
       id="programare"
-      className="relative z-10 scroll-mt-20 border-t border-line py-16 sm:py-24"
+      className="relative z-10 scroll-mt-15 border-t border-line py-16 sm:py-24"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div
