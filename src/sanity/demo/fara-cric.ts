@@ -57,9 +57,9 @@ export const demoSiteContent: SiteContent = {
       inverse: "#0E1116",
       inverseInk: "#F4F2EC",
     },
-    seoTitle: "Fara Cric – Service auto rapid în București (Militari)",
+    seoTitle: "Fara Cric – Service auto rapid în București",
     seoDescription:
-      "Schimb ulei, filtre, frâne și diagnoză rapidă în 30–60 de minute. Programare online, prețuri afișate, Sector 6, București.",
+      "Schimb ulei, filtre, frâne și diagnoză rapidă în 30–60 de minute. Programare online, prețuri afișate, Popești-Leordeni.",
   },
   home: {
     heroHeading: "Service auto rapid în București",
