@@ -113,7 +113,7 @@ export function SiteHeader({ settings }: SiteHeaderProps) {
 
       <header
         data-surface="inverse"
-        className={`fixed inset-x-0 top-0 z-40 overflow-hidden bg-inverse text-inverse-ink will-change-transform transition-[transform,height,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:translate-y-0 focus-within:pointer-events-auto md:translate-y-0 md:pointer-events-auto md:duration-500 ${
+        className={`fixed inset-x-0 top-0 z-40 overflow-hidden bg-inverse text-inverse-ink will-change-[translate,transform] transition-[translate,transform,height,box-shadow] duration-[350ms] ease-[cubic-bezier(0.22,1,0.36,1)] focus-within:translate-y-0 focus-within:pointer-events-auto md:translate-y-0 md:pointer-events-auto md:duration-500 ${
           compact
             ? mobileHidden
               ? "h-15 shadow-none md:shadow-[0_6px_24px_rgba(0,0,0,0.28)]"
